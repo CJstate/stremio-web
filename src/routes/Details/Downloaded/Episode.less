@@ -1,0 +1,64 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) '~stremio/common/content-variables.less';
+@import (reference) '~stremio/common/screen-sizes.less';
+
+:import('~stremio/components/Video/Video.less') {
+    video-row: row;
+    video-label: video;
+    video-image: image;
+}
+
+.episode {
+    &.pending .video-image {
+        opacity: 0.45;
+    }
+
+    .state {
+        flex: none;
+    }
+
+    .more {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 50%;
+        opacity: 0;
+        transition: opacity 0.15s @ease;
+
+        &:focus-visible {
+            opacity: 0.6;
+        }
+
+        .more-icon {
+            width: 1.2rem;
+            height: 1.2rem;
+            color: var(--foreground-color-primary);
+        }
+    }
+
+    &:global(.active) .more {
+        opacity: 0.6;
+    }
+
+    @media (hover: hover) {
+        &:hover .more {
+            opacity: 0.6;
+        }
+    }
+
+    @media (hover: none) {
+        .more {
+            opacity: 0.6;
+        }
+    }
+}
+
+@media @phone-landscape {
+    .video-row .video-label.episode {
+        grid-template-columns: 6rem minmax(0, 1fr);
+        gap: 0.625rem;
+    }
+}

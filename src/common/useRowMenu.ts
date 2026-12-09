@@ -69,7 +69,7 @@ const useRowMenu = () => {
         }
     }, [routeFocused, closeMenu]);
 
-    return { open, closeMenu, labelProps, menuProps };
+    return { open, closeMenu, toggleMenu, labelProps, menuProps };
 };
 
 export default useRowMenu;

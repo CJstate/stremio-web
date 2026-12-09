@@ -105,7 +105,24 @@
 }
 
 @media @mobile {
-    .actions {
+    .actions.row {
+        flex-wrap: nowrap;
+        justify-content: center;
+        gap: 0.75rem;
+
+        .primary {
+            flex: 0 1 auto;
+            min-width: 0;
+            height: 3.5rem;
+        }
+
+        .secondary {
+            flex-wrap: nowrap;
+            gap: 0.75rem;
+        }
+    }
+
+    .actions:not(.row) {
         flex-direction: column;
         align-items: center;
         gap: 0.875rem;
