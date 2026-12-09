@@ -1,0 +1,81 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) '~stremio/common/content-variables.less';
+@import (reference) '~stremio/common/screen-sizes.less';
+
+:import('~stremio/components/ModalDialog/styles.less') {
+    modal-dialog-container: modal-dialog-container;
+    modal-dialog-content: modal-dialog-content;
+    buttons-container: buttons-container;
+    body-container: body-container;
+    label: label;
+}
+
+.remove-dialog {
+    .modal-dialog-content {
+        width: 30rem;
+    }
+
+    .modal-dialog-container .modal-dialog-content .body-container {
+        padding: 0;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    .message {
+        font-size: 1rem;
+        line-height: 1.5;
+        color: @text-secondary;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .buttons-container {
+        justify-content: flex-end;
+        margin-top: 2rem;
+    }
+
+    .cancel-button, .remove-button {
+        flex: none;
+        padding: 0 2rem;
+    }
+
+    .cancel-button {
+        background-color: var(--surface-background-color);
+
+        &:hover {
+            background-color: @overlay-hover;
+            outline: none;
+        }
+    }
+
+    .remove-button {
+        background-color: var(--danger-color);
+
+        .label {
+            color: var(--action-foreground-color);
+        }
+
+        &:hover {
+            background-color: transparent;
+            outline: var(--focus-outline-size) solid var(--danger-color);
+
+            .label {
+                color: var(--foreground-color-primary);
+            }
+        }
+    }
+}
+
+@media only screen and (max-width: @minimum) {
+    .remove-dialog {
+        .modal-dialog-content {
+            width: auto;
+        }
+
+        .buttons-container {
+            flex-direction: column-reverse;
+        }
+    }
+}
