@@ -25,10 +25,29 @@
     }
 
     .message {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
         font-size: 1rem;
         line-height: 1.5;
         color: @text-secondary;
         font-variant-numeric: tabular-nums;
+    }
+
+    .avatars {
+        flex: none;
+        display: flex;
+        overflow: visible;
+
+        .avatar {
+            width: 1.75rem;
+            height: 1.75rem;
+            box-shadow: 0 0 0 2px var(--modal-background-color);
+
+            &:not(:first-child) {
+                margin-left: -0.5rem;
+            }
+        }
     }
 
     .buttons-container {

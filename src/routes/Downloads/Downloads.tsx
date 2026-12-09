@@ -3,18 +3,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
-import { withCoreSuspender, useProfile, useStreamingServer, useToast } from 'stremio/common';
+import { withCoreSuspender, useProfile, useProfiles, useStreamingServer, useToast } from 'stremio/common';
 import useDownloads from 'stremio/common/useDownloads';
 import { Button, MainNavBars } from 'stremio/components';
 import TitleItem from './TitleItem';
 import FileItem from './FileItem';
+import ProfileSection from './ProfileSection';
 import SelectionBar from './SelectionBar';
 import RemoveDialog from './RemoveDialog';
 import Placeholder from './Placeholder';
 import type { Variant as PlaceholderVariant } from './Placeholder';
 import Showcase from './Showcase';
 import type { Variant as ShowcaseVariant } from './Showcase';
-import { formatSize, hasEpisodes } from './format';
+import { formatSize, getTotalSize, hasEpisodes } from './format';
 import styles from './Downloads.less';
 
 type Title = DownloadsTitle & { meta: MetaItemPreview };
@@ -25,12 +26,15 @@ type Removal = { title: Title } | { selection: Set<string> };
 
 const isTitle = (title: DownloadsTitle): title is Title => title.meta !== null;
 
+const getKey = ({ meta, ownerProfileId }: Title) => `${ownerProfileId}/${meta.id}`;
+
 const Downloads = () => {
     const { t } = useTranslation();
     const toast = useToast();
     const profile = useProfile();
+    const { userProfiles, currentProfile } = useProfiles();
     const streamingServer = useStreamingServer();
-    const { titles: allTitles, loaded, enabled, unreachable, refresh, retry, remove } = useDownloads(true);
+    const { titles: allTitles, otherTitles, loaded, enabled, unreachable, refresh, retry, remove } = useDownloads(true, true);
     const [selection, setSelection] = useState<Set<string> | null>(null);
     const [removal, setRemoval] = useState<Removal | null>(null);
     const selectRef = useRef<HTMLDivElement>(null);
@@ -40,6 +44,16 @@ const Downloads = () => {
 
     const titles = useMemo(() => allTitles.filter(isTitle), [allTitles]);
     const files = useMemo(() => allTitles.find((title) => title.meta === null)?.items ?? [], [allTitles]);
+    const sections = useMemo(() => {
+        const isOwnedBy = (title: Title, profile: UserProfile) => title.ownerProfileId === profile._id;
+        const others = otherTitles.filter(isTitle);
+        return [
+            ...userProfiles.map((profile) => ({ profile, titles: others.filter((title) => isOwnedBy(title, profile)) })),
+            { profile: undefined, titles: others.filter((title) => !userProfiles.some((profile) => isOwnedBy(title, profile))) },
+        ].filter(({ titles }) => titles.length > 0);
+    }, [otherTitles, userProfiles]);
+    const ownEmpty = allTitles.length === 0;
+    const empty = ownEmpty && sections.length === 0;
 
     useEffect(() => {
         if (enabled) {
@@ -60,29 +74,35 @@ const Downloads = () => {
         if (!profile.features.downloads) return 'supporter';
         if (unreachable) return 'server';
         if (!enabled || !loaded) return 'loading';
-        if (allTitles.length === 0) return 'empty';
+        if (empty) return 'empty';
         return null;
-    }, [profile.auth, profile.features.downloads, streamingServer.ipcKey, unreachable, enabled, loaded, allTitles.length]);
+    }, [profile.auth, profile.features.downloads, streamingServer.ipcKey, unreachable, enabled, loaded, empty]);
 
     const summary = useMemo(() => {
-        const size = allTitles.reduce((sum, title) => sum + title.size, 0);
         return [
             ...(titles.length > 0 ? [t('DOWNLOADS_TITLES', { count: titles.length })] : []),
-            formatSize(size),
+            ...(allTitles.length > 0 ? [formatSize(getTotalSize(allTitles))] : []),
         ].join(' · ');
     }, [allTitles, titles.length, t]);
 
     const selected = useMemo(() => {
-        const selectedTitles = titles.filter(({ meta }) => selection?.has(meta.id));
+        const isSelected = (title: Title) => selection?.has(getKey(title)) ?? false;
+        const ownTitles = titles.filter(isSelected);
+        const otherSections = sections.filter(({ titles }) => titles.some(isSelected));
+        const selectedTitles = [...ownTitles, ...otherSections.flatMap(({ titles }) => titles.filter(isSelected))];
         const selectedFiles = files.filter(({ id }) => selection?.has(id));
         return {
             titles: selectedTitles,
+            owners: otherSections.length > 0 ?
+                [...(ownTitles.length > 0 && currentProfile !== undefined ? [currentProfile] : []), ...otherSections.map(({ profile }) => profile)]
+                :
+                [],
             files: selectedFiles,
             count: selectedTitles.length + selectedFiles.length,
             items: selectedTitles.reduce((sum, title) => sum + title.items.length, 0) + selectedFiles.length,
-            size: selectedTitles.reduce((sum, title) => sum + title.size, 0) + selectedFiles.reduce((sum, item) => sum + item.total, 0),
+            size: getTotalSize(selectedTitles) + selectedFiles.reduce((sum, item) => sum + item.total, 0),
         };
-    }, [titles, files, selection]);
+    }, [titles, sections, files, selection, currentProfile]);
 
     const startSelection = useCallback(() => setSelection(new Set()), []);
     const endSelection = useCallback(() => setSelection(null), []);
@@ -116,20 +136,31 @@ const Downloads = () => {
             return null;
         }
 
+        const getOwnerName = (profile?: UserProfile) => profile?.name ?? t('DOWNLOADS_DELETED_PROFILE');
+
         if ('title' in removal) {
-            const { meta, items, size } = removal.title;
-            const episodes = hasEpisodes(removal.title) ? `${t('DOWNLOADS_EPISODES', { count: items.length })} · ` : '';
+            const { title } = removal;
+            const owners = sections.filter(({ titles }) => titles.some((other) => getKey(other) === getKey(title))).map(({ profile }) => profile);
             return {
-                title: t('DOWNLOADS_REMOVE_TITLE', { name: meta.name }),
-                message: `${episodes}${formatSize(size)}`,
+                title: t('DOWNLOADS_REMOVE_TITLE', { name: title.meta.name }),
+                message: [
+                    ...owners.map(getOwnerName),
+                    ...(hasEpisodes(title) ? [t('DOWNLOADS_EPISODES', { count: title.items.length })] : []),
+                    formatSize(title.size),
+                ].join(' · '),
+                owners,
             };
         }
 
         return {
             title: t('DOWNLOADS_REMOVE_SELECTED'),
-            message: formatSize(selected.size),
+            message: [
+                ...(selected.owners.length > 0 ? [selected.owners.map(getOwnerName).join(', ')] : []),
+                formatSize(selected.size),
+            ].join(' · '),
+            owners: selected.owners,
         };
-    }, [removal, selected.size, t]);
+    }, [removal, sections, selected, t]);
 
     const confirmRemoval = useCallback(() => {
         if (removal === null) {
@@ -161,6 +192,29 @@ const Downloads = () => {
         setRemoval(null);
     }, [removal, selected, remove, toast, t]);
 
+    const renderTitles = (titles: Title[], withOwner = false) => (
+        <div className={styles['titles']}>
+            {
+                titles.map((title) => {
+                    const key = getKey(title);
+                    return (
+                        <TitleItem
+                            key={key}
+                            id={key}
+                            title={title}
+                            href={`#/downloads/${encodeURIComponent(title.meta.id)}${withOwner ? `/${title.ownerProfileId}` : ''}`}
+                            selecting={selecting}
+                            selected={selection?.has(key) ?? false}
+                            onToggle={toggleSelected}
+                            onPlay={onPlay}
+                            onRemove={onRemoveTitle}
+                        />
+                    );
+                })
+            }
+        </div>
+    );
+
     const showcase = variant === 'web' || variant === 'supporter' || variant === 'empty' ? variant : null;
 
     return (
@@ -185,24 +239,18 @@ const Downloads = () => {
                                     </>
                             }
                         </div>
+                        {ownEmpty ? <Showcase variant={'empty'} band={true} /> : null}
                         {
                             titles.length > 0 ?
-                                <div className={styles['titles']}>
-                                    {
-                                        titles.map((title) => (
-                                            <TitleItem
-                                                key={title.meta.id}
-                                                title={title}
-                                                selecting={selecting}
-                                                selected={selection?.has(title.meta.id) ?? false}
-                                                onToggle={toggleSelected}
-                                                onPlay={onPlay}
-                                                onRemove={onRemoveTitle}
-                                            />
-                                        ))
-                                    }
-                                </div>
+                                renderTitles(titles)
                                 : null
+                        }
+                        {
+                            sections.map(({ profile, titles }) => (
+                                <ProfileSection key={profile?._id ?? ''} profile={profile} titles={titles}>
+                                    {renderTitles(titles, true)}
+                                </ProfileSection>
+                            ))
                         }
                         {
                             files.length > 0 ?
@@ -229,7 +277,7 @@ const Downloads = () => {
             }
             {
                 dialog !== null ?
-                    <RemoveDialog title={dialog.title} message={dialog.message} onConfirm={confirmRemoval} onClose={closeRemoval} />
+                    <RemoveDialog title={dialog.title} message={dialog.message} owners={dialog.owners} onConfirm={confirmRemoval} onClose={closeRemoval} />
                     : null
             }
         </MainNavBars>

@@ -3,16 +3,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ModalDialog from 'stremio/components/ModalDialog';
+import ProfileAvatar from '../ProfileAvatar';
 import styles from './RemoveDialog.less';
 
 type Props = {
     title: string,
     message: string,
+    owners: (UserProfile | undefined)[],
     onConfirm: () => void,
     onClose: () => void,
 };
 
-const RemoveDialog = ({ title, message, onConfirm, onClose }: Props) => {
+const RemoveDialog = ({ title, message, owners, onConfirm, onClose }: Props) => {
     const { t } = useTranslation();
     const [trigger] = useState(() => document.activeElement);
     const confirmedRef = useRef(false);
@@ -43,7 +45,19 @@ const RemoveDialog = ({ title, message, onConfirm, onClose }: Props) => {
 
     return (
         <ModalDialog className={styles['remove-dialog']} title={title} buttons={buttons} onCloseRequest={onClose}>
-            <div className={styles['message']}>{message}</div>
+            <div className={styles['message']}>
+                {
+                    owners.length > 0 ?
+                        <div className={styles['avatars']}>
+                            {owners.map((profile) => (
+                                <ProfileAvatar key={profile?._id ?? ''} className={styles['avatar']} profile={profile} />
+                            ))}
+                        </div>
+                        :
+                        null
+                }
+                <div>{message}</div>
+            </div>
         </ModalDialog>
     );
 };
