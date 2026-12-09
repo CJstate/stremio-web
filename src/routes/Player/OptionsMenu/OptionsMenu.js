@@ -4,20 +4,20 @@ const React = require('react');
 const PropTypes = require('prop-types');
 const classnames = require('classnames');
 const { useTranslation } = require('react-i18next');
-const { useCore } = require('stremio/core');
-const { usePlatform, useProfile, useToast, useStreamingServer } = require('stremio/common');
+const { usePlatform, useToast, useStreamingServer } = require('stremio/common');
+const { default: useOnline } = require('stremio/common/useOnline');
 const { default: ensureVideoDownloadUrl } = require('stremio/common/ensureVideoDownloadUrl');
 const { default: usePlayOnDevice } = require('../usePlayOnDevice');
 const Option = require('./Option');
+const { default: DownloadOption } = require('./DownloadOption');
 const styles = require('./styles');
 
-const OptionsMenu = React.memo(React.forwardRef(({ className, stream, playbackDevices, extraSubtitlesTracks, selectedExtraSubtitlesTrackId }, ref) => {
+const OptionsMenu = React.memo(React.forwardRef(({ className, stream, playbackDevices, extraSubtitlesTracks, selectedExtraSubtitlesTrackId, downloadItem, onDownload, onToggleDownload }, ref) => {
     const { t } = useTranslation();
-    const core = useCore();
     const platform = usePlatform();
     const toast = useToast();
-    const profile = useProfile();
     const streamingServer = useStreamingServer();
+    const online = useOnline();
     const { streamingUrl, playOnDevice } = usePlayOnDevice(stream);
     const [downloadUrl, magnetUrl] = React.useMemo(() => {
         return stream !== null ?
@@ -34,6 +34,9 @@ const OptionsMenu = React.memo(React.forwardRef(({ className, stream, playbackDe
             :
             [null, null];
     }, [stream, streamingServer.baseUrl, streamingServer.remoteUrl, streamingServer.selected?.transportUrl]);
+    const localDownload = React.useMemo(() => {
+        return typeof stream?.url === 'string' && new URL(stream.url).pathname.endsWith('/downloader/stream');
+    }, [stream]);
     const externalDevices = React.useMemo(() => {
         return playbackDevices.filter(({ type }) => type === 'external');
     }, [playbackDevices]);
@@ -67,20 +70,12 @@ const OptionsMenu = React.memo(React.forwardRef(({ className, stream, playbackDe
     }, [streamingUrl, downloadUrl]);
 
     const onDownloadVideoButtonClick = React.useCallback(() => {
-        if (profile.features.downloads && streamingServer.ipcKey !== null) {
-            core.transport.dispatch({
-                action: 'StreamingServer',
-                args: {
-                    action: 'AddDownload',
-                    args: downloadUrl,
-                }
-            });
-        } else {
-            if (downloadUrl) {
-                platform.openExternal(downloadUrl);
-            }
+        if (typeof onDownload === 'function') {
+            onDownload();
+        } else if (downloadUrl) {
+            platform.openExternal(downloadUrl);
         }
-    }, [downloadUrl, profile.features.downloads, streamingServer.ipcKey]);
+    }, [downloadUrl, onDownload, platform]);
 
     const onCopyMagnetButtonClick = React.useCallback(() => {
         if (magnetUrl) {
@@ -138,12 +133,12 @@ const OptionsMenu = React.memo(React.forwardRef(({ className, stream, playbackDe
                     null
             }
             {
-                downloadUrl ?
-                    <Option
-                        icon={'download'}
-                        label={t('CTX_DOWNLOAD_VIDEO')}
+                downloadItem || downloadUrl && !localDownload && (online || typeof onDownload !== 'function') ?
+                    <DownloadOption
+                        item={downloadItem}
                         disabled={stream === null}
-                        onClick={onDownloadVideoButtonClick}
+                        onDownload={onDownloadVideoButtonClick}
+                        onToggle={onToggleDownload}
                     />
                     :
                     null
@@ -181,6 +176,9 @@ OptionsMenu.propTypes = {
     playbackDevices: PropTypes.array,
     extraSubtitlesTracks: PropTypes.array,
     selectedExtraSubtitlesTrackId: PropTypes.string,
+    downloadItem: PropTypes.object,
+    onDownload: PropTypes.func,
+    onToggleDownload: PropTypes.func,
 };
 
 module.exports = OptionsMenu;
